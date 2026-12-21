@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Western Arena II</title>
+<style>
+html{color-scheme:dark;background:#160f0a;color:#ffedcd;font:1rem system-ui}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;text-align:center}
+main{max-width:28rem;padding:1.5rem}h1{font:700 2rem Georgia,serif;margin:0}
+progress{width:100%;accent-color:#e2ac5c}button{font:inherit;padding:.6rem 1rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Western Arena II</h1>
+<p id="status" role="status">Oyunu açmak için tam bağlantıyı kullan.</p>
+<progress id="meter" aria-label="Oyun yükleniyor" hidden></progress>
+<button id="retry" hidden>Tekrar dene</button>
+<noscript>Oynamak için JavaScript’i etkinleştir.</noscript>
+</main>
+<script>
+(async () => {
+  const release = '88706dfe968de9030a102332', count = 8;
+  const status = document.getElementById('status');
+  const meter = document.getElementById('meter');
+  const retry = document.getElementById('retry');
+  retry.onclick = () => location.reload();
+  window.onhashchange = () => location.reload();
+  const fragment = location.hash.slice(1);
+  if (!/^[a-zA-Z0-9_-]{43}$/.test(fragment)) return;
+  if (!window.crypto?.subtle || !window.DecompressionStream) {
+    status.textContent = 'Oyunu açmak için güncel Safari veya Chrome kullan.';
+    return;
+  }
+  const stop = new AbortController();
+  try {
+    const bytes = Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+    meter.max = count;
+    meter.value = 0;
+    meter.hidden = false;
+    status.textContent = 'Oyun yükleniyor…';
+    const parts = new Array(count);
+    let next = 0, done = 0;
+    async function load(limit = count - 1) {
+      while (next < limit) {
+        const i = next++, file = release + '-' + i + '.bin';
+        const response = await fetch(file, {credentials:'omit', redirect:'error', signal:stop.signal});
+        if (!response.ok) throw Error('download');
+        const buf = new Uint8Array(await response.arrayBuffer());
+        const algorithm = {name:'AES-GCM', iv:buf.subarray(0,12), additionalData:new TextEncoder().encode(file)};
+        const clear = await crypto.subtle.decrypt(algorithm, key, buf.subarray(12));
+        parts[i] = new Blob([clear]);
+        meter.value = ++done;
+        status.textContent = 'Oyun yükleniyor… %' + Math.round(100 * done / count);
+      }
+    }
+    // Hatalı bağlantıda yalnızca son ve en küçük parça indirilir.
+    next = count - 1;
+    await load(count);
+    next = 0;
+    await Promise.all([load(),load(),load()]);
+    status.textContent = 'Oyun açılıyor…';
+    const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
+    const reader = stream.getReader(), decoder = new TextDecoder('utf-8', {fatal:true});
+    document.open();
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      document.write(decoder.decode(chunk.value, {stream:true}));
+    }
+    document.write(decoder.decode());
+    document.close();
+  } catch (error) {
+    stop.abort();
+    meter.hidden = true;
+    status.textContent = error.name === 'OperationError'
+      ? 'Oyun açılamadı. Bağlantının tamamını kontrol et.'
+      : 'Yükleme tamamlanamadı. İnternet bağlantını kontrol et.';
+    retry.hidden = false;
+  }
+})();
+</script>
+</body>
+</html>
