@@ -11,19 +11,27 @@ html{color-scheme:dark;background:#160f0a;color:#ffedcd;font:1rem system-ui}
 body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;text-align:center}
 main{max-width:28rem;padding:1.5rem}h1{font:700 2rem Georgia,serif;margin:0}
 progress{width:100%;accent-color:#e2ac5c}button{font:inherit;padding:.6rem 1rem}
+input,button{box-sizing:border-box;width:100%;border:1px solid #906e42;border-radius:.4rem}
+input{font:1.1rem monospace;text-align:center;letter-spacing:.04em;padding:.9rem;margin-block:.5rem 1rem;background:#201811;color:#f4e1c1}
+button{background:#e4b874;color:#281609;font-weight:650;cursor:pointer}
+main{width:min(84vw,21rem);border-block:1px solid #805e3a}
 </style>
 </head>
 <body>
 <main>
 <h1>Western Arena II</h1>
 <p id="status" role="status">Oyunu açmak için tam bağlantıyı kullan.</p>
+<form id="entry" hidden autocomplete="off">
+<input id="ticket" aria-label="Özel test kodu" type="password" required autocapitalize="none" spellcheck="false" autocomplete="off">
+<button id="unlock">Oyuna gir</button>
+</form>
 <progress id="meter" aria-label="Oyun yükleniyor" hidden></progress>
 <button id="retry" hidden>Tekrar dene</button>
 <noscript>Oynamak için JavaScript’i etkinleştir.</noscript>
 </main>
 <script>
 (async () => {
-  const release = '8b811d6ec0712d42e10e690c', count = 8;
+  const release = 'b73d31d36650221f55da585d', count = 8;
   const status = document.getElementById('status');
   const meter = document.getElementById('meter');
   const retry = document.getElementById('retry');
@@ -38,7 +46,21 @@ progress{width:100%;accent-color:#e2ac5c}button{font:inherit;padding:.6rem 1rem}
   const stop = new AbortController();
   try {
     const bytes = Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='), c => c.charCodeAt(0));
-    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+    const entry=document.getElementById('entry'),input=document.getElementById('ticket');
+    status.textContent='Özel test kodunu gir.';
+    entry.hidden=false;
+    const pass=await new Promise(resolve=>{
+      entry.onsubmit=e=>{
+        e.preventDefault();
+        const code=input.value.trim();
+        if(!/^[A-Za-z0-9_-]{22}$/.test(code)){status.textContent='Kodun tamamını gir.';return}
+        input.value='';entry.hidden=true;
+        resolve(new TextEncoder().encode(code));
+      };
+    });
+    const base=await crypto.subtle.importKey('raw',pass,'HKDF',false,['deriveKey']);
+    pass.fill(0);
+    const key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:bytes,info:new TextEncoder().encode('WesternArenaII-tablet-v1')},base,{name:'AES-GCM',length:256},false,['decrypt']);
     meter.max = count;
     meter.value = 0;
     meter.hidden = false;
@@ -78,7 +100,7 @@ progress{width:100%;accent-color:#e2ac5c}button{font:inherit;padding:.6rem 1rem}
     stop.abort();
     meter.hidden = true;
     status.textContent = error.name === 'OperationError'
-      ? 'Oyun açılamadı. Bağlantının tamamını kontrol et.'
+      ? 'Oyun açılamadı. Bağlantıyı ve test kodunu kontrol et.'
       : 'Yükleme tamamlanamadı. İnternet bağlantını kontrol et.';
     retry.hidden = false;
   }
