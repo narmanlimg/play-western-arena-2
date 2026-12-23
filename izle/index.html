@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#120f0d">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' blob:; media-src blob:; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>Video</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#120f0d;color:#fff2da;font:16px system-ui;text-align:center}
+main{margin:auto;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;min-height:100vh;min-height:100dvh;padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))}
+video,img{background:#000;width:auto;max-width:100%;height:auto;max-height:80vh;max-height:calc(100dvh - 102px - env(safe-area-inset-top) - env(safe-area-inset-bottom));border-radius:8px}
+nav{display:flex;gap:10px;justify-content:center}a,button{font:600 16px system-ui;line-height:24px;padding:11px 18px;border:1px solid #987552;border-radius:28px;color:#ffe8ba;text-decoration:none;background:transparent;cursor:pointer}a#save{color:#291a10;background:#ffdaa1;border-color:#ffdaa1}
+[hidden]{display:none}p{max-width:28em;margin:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+<p id="msg" role="status">Video hazırlanıyor…</p>
+<video id="movie" hidden controls muted autoplay loop playsinline preload="auto"></video>
+<nav hidden id="links"><a id="save" download="Kisa-Siyrilma.mp4">MP4 indir</a><button id="share" hidden>Paylaş</button><a id="open" hidden>Videoyu aç</a></nav>
+</main>
+<script>
+(async()=>{
+ const msg=document.getElementById('msg'),v=document.getElementById('movie'),save=document.getElementById('save'),share=document.getElementById('share'),open=document.getElementById('open');
+ const token=location.hash.slice(1);
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token)){msg.textContent='Videoyu açmak için sana gönderilen tam bağlantıya dokun.';return}
+ try{
+  const keyBytes=Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['decrypt']);
+  async function get(name){
+    const res=await fetch(name,{credentials:'omit',redirect:'error'});
+    if(!res.ok)throw Error();
+    const data=new Uint8Array(await res.arrayBuffer());
+    return crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12)},key,data.subarray(12));
+  }
+  const bytes=await get('./film.bin');
+  const mp4=new Blob([bytes],{type:'video/mp4'});
+  const file=new File([mp4],save.download,{type:'video/mp4'});
+  const src=URL.createObjectURL(mp4);
+  msg.hidden=true; document.getElementById('links').hidden=false;v.hidden=false;
+  v.muted=true;save.href=open.href=src;
+  let tried=false;
+  async function alternative(){
+    if(tried||v.currentTime>0)return;
+    tried=true;
+    try{
+      const gif=new Blob([await get('./preview.bin')],{type:'image/gif'});
+      const img=new Image();img.alt='Kısa sıyrılma karşılaştırması';
+      img.onload=()=>{if(v.currentTime>0)return;v.pause();v.hidden=true;v.after(img)};
+      img.src=URL.createObjectURL(gif);
+    }catch{msg.textContent='MP4 dosyasını indirip açabilirsin.';msg.hidden=false}
+  }
+  v.addEventListener('error',alternative);
+  v.src=src;v.play().catch(()=>{});
+  setTimeout(()=>{if(v.readyState<2)alternative()},3500);
+  open.hidden=false;
+  if(navigator.canShare?.({files:[file]})){
+    share.hidden=false;open.hidden=true;
+    share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')open.hidden=false}};
+  }
+ }catch(e){msg.textContent='Video açılamadı. Tam bağlantıyı Safari’de yeniden açmayı dene.'}
+})();
+</script>
+</body>
+</html>
